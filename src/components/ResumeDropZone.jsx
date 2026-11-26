@@ -9,7 +9,7 @@ function ResumeDropZone({ onTextExtracted, fileName }) {
 
     async function handleFile(file) {
         if (!file) {
-            setError("No file.")
+            setError("No file.");
             return;
         }
 

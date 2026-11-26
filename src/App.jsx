@@ -1,37 +1,3 @@
-// import { useState } from "react";
-// import { askGemini } from "./lib/gemini";
-
-
-// function App() {
-//   const [reply, setReply] = useState("");
-//   const [loading, setLoading] = useState(false);
-
-//   async function handleTest() {
-//     setLoading(true);
-//     setReply("");
-
-//     try {
-//       const text = await askGemini(
-//         "You are a job interviewer. Ask me one short behavioral interview question."
-//       )
-//       setReply(text);
-//     } catch (error) {
-//       setReply(error.message);
-//     }
-//     setLoading(false);
-//   }
-  
-//   return (
-//     <div style={{ padding: 40, fontFamily: "sans-serif" }}>
-//       <h1>Mock Interview</h1>
-//       <button onClick={handleTest} disabled={loading}>
-//         {loading ? "Asking Gemini..." : "Test Gemini"} 
-//       </button>
-//       <p>{reply}</p>
-//     </div>
-//   );
-// }
-
 import { useState } from "react";
 import SetupScreen from "./screens/SetupScreen";
 import InterviewScreen from "./screens/InterviewScreen";
@@ -51,13 +17,13 @@ function App() {
     setRole(newRole);
     setJobDescription(newJobDescription);
     setResumeCv(newResumeCv);
-    setError("")
+    setError("");
     setLoading(true);
 
     try {
       const firstQuestion = await getFirstQuestion(newRole, newJobDescription, newResumeCv);
       setQuestion(firstQuestion);
-      setStage("Interview")
+      setStage("Interview");
     } catch (error) {
       setError("Couldn't start the interview: " + error.message);
     }
