@@ -1,7 +1,17 @@
+let currentUtterance = null;
+
+function unhookCurrent() {
+  if (currentUtterance !== null) {
+    currentUtterance.onend = null;
+  }
+}
+
 export function speak(text, onEnd) {
     if (!("speechSynthesis" in window)) {
         return;
     }
+
+    unhookCurrent();
 
     window.speechSynthesis.cancel();
 
@@ -13,6 +23,8 @@ export function speak(text, onEnd) {
         utterance.onend = onEnd;
     }
 
+    currentUtterance = utterance;
+
     window.speechSynthesis.speak(utterance);
 }
 
@@ -20,6 +32,8 @@ export function stopSpeaking() {
   if (!("speechSynthesis" in window)) {
     return;
   }
+
+  unhookCurrent();
 
   window.speechSynthesis.cancel();
 }

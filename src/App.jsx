@@ -41,8 +41,8 @@ function App() {
     setLoading(false);
   }
 
-  async function handleAnswer(answer) {
-    const answeredTurn = { ...currentQuestion, answer: answer };
+  async function handleAnswer(answer, secondsTaken) {
+    const answeredTurn = { ...currentQuestion, answer: answer, secondsTaken };
     const newHistory = [...history, answeredTurn];
     setInterviewError("");
     setThinking(true);

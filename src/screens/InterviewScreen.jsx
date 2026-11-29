@@ -2,21 +2,61 @@ import { useEffect, useState } from "react";
 import { speak, stopSpeaking } from "../lib/speech";
 
 
+function formatTime(totalSeconds) {
+  const minutes = Math.floor(totalSeconds / 60);
+  const leftoverSeconds = totalSeconds % 60;
+  const paddedSeconds = String(leftoverSeconds).padStart(2, "0");
+
+  return `${minutes}:${paddedSeconds}`;
+}
+
 function InterviewScreen({ role, currentQuestion, questionNumber, onSubmitAnswer, thinking, error}) {
   const [answer, setAnswer] = useState("");
+  const [startedAt, setStartedAt] = useState(null);
+  const [seconds, setSeconds] = useState(0);
   const questionText = currentQuestion.question;
   const label = currentQuestion.isFollowUp 
     ? `Question ${questionNumber} · Follow-up` 
     : `Question ${questionNumber}`;
   
+  function startStopwatch() {
+    setStartedAt((previous) => {
+        if (previous !== null) {
+          return previous;
+        }
+        return Date.now();
+      }
+    );
+  }
+
   useEffect(
     () => {
-      speak(questionText);
+      speak(questionText, startStopwatch);
       return () => {
         stopSpeaking();
       };
     }, 
     [questionText]
+  );
+
+  useEffect(
+    () => {
+      if (startedAt === null || thinking) {
+        return;
+      }
+
+      const intervalId = setInterval(
+        () => {
+          const elapsedMs = Date.now() - startedAt;
+          setSeconds(Math.floor(elapsedMs / 1000));
+        },
+        1000
+      );
+
+      return () => {
+        clearInterval(intervalId);
+      };
+    }, [startedAt, thinking] 
   );
 
   function handleRepeat() {
@@ -25,7 +65,19 @@ function InterviewScreen({ role, currentQuestion, questionNumber, onSubmitAnswer
 
   function handleSubmit() {
     stopSpeaking();
-    onSubmitAnswer(answer.trim());
+    
+    let secondsTaken = 0;
+    
+    if (startedAt !== null) {
+      secondsTaken = Math.floor((Date.now() - startedAt) / 1000);
+    }
+
+    onSubmitAnswer(answer.trim(), secondsTaken);
+  }
+
+  function handleTyping(event) {
+    setAnswer(event.target.value);
+    startStopwatch();
   }
 
   return (
@@ -38,12 +90,16 @@ function InterviewScreen({ role, currentQuestion, questionNumber, onSubmitAnswer
         Repeat Question
       </button>
 
+      <p style={{ fontSize: 24, fontWeight: "bold" }}>
+        Time: {formatTime(seconds)}
+      </p>
+
       <label htmlFor="answer">Your answer</label>
       <textarea
         id="answer"
         rows={8}
         value={answer}
-        onChange={(event) => setAnswer(event.target.value)}
+        onChange={handleTyping}
         disabled={thinking}
       />
 
