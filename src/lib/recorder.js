@@ -19,7 +19,7 @@ function turnOffMic() {
 export async function startRecording() {
     micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
     audioPieces = [];
-    mediaRecorder = new mediaRecorder(micStream);
+    mediaRecorder = new MediaRecorder(micStream);
     
     mediaRecorder.ondataavailable = (event) => {
         audioPieces.push(event.data);
@@ -45,8 +45,8 @@ export function stopRecording(onDone) {
         return;
     }
 
-    mediaRecorder.onStop = () => {
-        const audioBlob = new Blob(audioPieces, { type: mediaRecorder.mineType });
+    mediaRecorder.onstop = () => {
+        const audioBlob = new Blob(audioPieces, { type: mediaRecorder.mimeType });
         turnOffMic()
         onDone(audioBlob);
     }
