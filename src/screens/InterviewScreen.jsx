@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { speak, stopSpeaking } from "../lib/speech";
+import { startRecording, stopRecording, pauseRecording, resumeRecording, cancelRecording } from "../lib/recorder";
+import { transcribeAudio } from "../lib/transcribe";
 
 
 function formatTime(totalSeconds) {
@@ -10,10 +12,23 @@ function formatTime(totalSeconds) {
   return `${minutes}:${paddedSeconds}`;
 }
 
+function secondsSince(startTime) {
+    return Math.floor((Date.now() - startTime) / 1000)
+}
+
 function InterviewScreen({ role, currentQuestion, questionNumber, onSubmitAnswer, thinking, error}) {
-  const [answer, setAnswer] = useState("");
   const [startedAt, setStartedAt] = useState(null);
   const [seconds, setSeconds] = useState(0);
+  const [recording, setRecording] = useState(false);
+  const [repeating, setRepeating] = useState(false);
+  const [repeatSeconds, setRepeatSeconds] = useState(0);
+  const [repeatCount, setRepeatCount] = useState(0);
+  const [answered, setAnswered] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
+  const [micError, setMicError] = useState("");
+  const [savedAudio, setSavedAudio] = useState(null);
+  const [finalAnswer, setFinalAnswer] = useState("");
+  const [finalTiming, setFinalTiming] = useState(null);
   const questionText = currentQuestion.question;
   const label = currentQuestion.isFollowUp 
     ? `Question ${questionNumber} · Follow-up` 
@@ -29,9 +44,43 @@ function InterviewScreen({ role, currentQuestion, questionNumber, onSubmitAnswer
     );
   }
 
+  async function beginAnswering() {
+    startStopwatch();
+
+    try {
+      await startRecording();
+      setRecording(true);
+    } catch {
+      setMicError("Couldn't use the microphone. Click the lock icon in the address bar, allow the mic, then refresh.");
+    }
+  }
+
+  async function sendAnswer(audioBlob, timing) {
+    setMicError("");
+    setTranscribing(true);
+
+    try {
+      let heardText = await transcribeAudio(audioBlob);
+
+      if (heardText === "") {
+        heardText = "(no answer given)";
+      }
+
+      setFinalAnswer(heardText);
+      setFinalTiming(timing);
+      onSubmitAnswer(heardText, timing);
+    } catch (problem) {
+      setSavedAudio(audioBlob);
+      setFinalTiming(timing);
+      setMicError("Couldn't turn your voice into text. " + problem.message);
+    } finally {
+      setTranscribing(false);
+    }
+  }
+
   useEffect(
     () => {
-      speak(questionText, startStopwatch);
+      speak(questionText, beginAnswering);
       return () => {
         stopSpeaking();
       };
@@ -41,14 +90,13 @@ function InterviewScreen({ role, currentQuestion, questionNumber, onSubmitAnswer
 
   useEffect(
     () => {
-      if (startedAt === null || thinking) {
+      if (startedAt === null || answered) {
         return;
       }
 
       const intervalId = setInterval(
         () => {
-          const elapsedMs = Date.now() - startedAt;
-          setSeconds(Math.floor(elapsedMs / 1000));
+          setSeconds(secondsSince(startedAt));
         },
         1000
       );
@@ -56,29 +104,64 @@ function InterviewScreen({ role, currentQuestion, questionNumber, onSubmitAnswer
       return () => {
         clearInterval(intervalId);
       };
-    }, [startedAt, thinking] 
+    }, [startedAt, answered] 
   );
 
-  function handleRepeat() {
-    speak(questionText);
+  // EFFECT turn off the mic when this screen goes away the effect body does nothing.
+  useEffect(
+    () => {
+      return () => {
+        cancelRecording();
+      }
+    }, []
+  );
+
+  function finishRepeat(repeatStartedAt) {
+    const howLong = secondsSince(repeatStartedAt);
+    setRepeatSeconds((previous) => {
+      return previous + howLong;
+    });
+    setRepeating(false);
+    resumeRecording();
   }
 
-  function handleSubmit() {
-    stopSpeaking();
-    
-    let secondsTaken = 0;
-    
-    if (startedAt !== null) {
-      secondsTaken = Math.floor((Date.now() - startedAt) / 1000);
+  function handleRepeat() {
+    if (recording === false) {
+      speak(questionText, beginAnswering);
+      return;
     }
 
-    onSubmitAnswer(answer.trim(), secondsTaken);
+    const repeatStartedAt = Date.now();
+    setRepeating(true);
+    setRepeatCount((previous) => {
+      return previous + 1;
+    });
+    pauseRecording();
+    speak(questionText, () => finishRepeat(repeatStartedAt));
   }
 
-  function handleTyping(event) {
-    setAnswer(event.target.value);
-    startStopwatch();
+  function handleDone() {
+    stopSpeaking();
+    const secondsTaken = secondsSince(startedAt);
+    const talkingSeconds = secondsTaken - repeatSeconds;
+    const timing = {
+      secondsTaken, talkingSeconds, repeatCount
+    }
+    setAnswered(true);
+    setRecording(false);
+    stopRecording((audioBlob) => sendAnswer(audioBlob, timing));
   }
+
+  function handleSendAgain() {
+    if (finalAnswer !== "") {
+      onSubmitAnswer(finalAnswer, finalTiming);
+    } else if (savedAudio !== null) {
+      sendAnswer(savedAudio, finalTiming);
+    }
+  }
+
+  const failed = (micError !== "" && savedAudio !== null) || (error !== "" && finalAnswer !== "");
+  const showSendAgain = failed && !thinking && !transcribing;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 8, maxWidth: 700, margin: "0 auto", padding: 40, textAlign: "left" }}>
@@ -86,7 +169,7 @@ function InterviewScreen({ role, currentQuestion, questionNumber, onSubmitAnswer
       <p>{label}</p>
       <h2>{questionText}</h2>
 
-      <button onClick={handleRepeat} disabled={thinking}>
+      <button onClick={handleRepeat} disabled={answered || repeating}>
         Repeat Question
       </button>
 
@@ -94,20 +177,17 @@ function InterviewScreen({ role, currentQuestion, questionNumber, onSubmitAnswer
         Time: {formatTime(seconds)}
       </p>
 
-      <label htmlFor="answer">Your answer</label>
-      <textarea
-        id="answer"
-        rows={8}
-        value={answer}
-        onChange={handleTyping}
-        disabled={thinking}
-      />
+      {recording && !repeating && <p style={{ color: "red" }}>● Recording...</p>}
+      {repeating && <p>Paused while the question is repeated...</p>}
 
-      <button onClick={handleSubmit} disabled={answer.trim() === "" || thinking}>
-        {thinking ? "Thinking..." : "Submit answer"}
+      <button onClick={handleDone} disabled={!recording || repeating}>
+        Done answering
       </button>
 
+      {micError && <p style={{ color: "red" }}>{micError}</p>}
       {error && <p style={{ color: "red" }}>{error}</p>}
+
+      {showSendAgain && <button onClick={handleSendAgain}>Send again</button>}
     </div>
   );
 }
