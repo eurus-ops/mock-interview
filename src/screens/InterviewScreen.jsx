@@ -16,7 +16,7 @@ function secondsSince(startTime) {
     return Math.floor((Date.now() - startTime) / 1000)
 }
 
-function InterviewScreen({ role, currentQuestion, questionNumber, onSubmitAnswer, thinking, error}) {
+function InterviewScreen({ role, currentQuestion, questionNumber, onSubmitAnswer, onEndInterview, thinking, error}) {
   const [startedAt, setStartedAt] = useState(null);
   const [seconds, setSeconds] = useState(0);
   const [recording, setRecording] = useState(false);
@@ -160,6 +160,19 @@ function InterviewScreen({ role, currentQuestion, questionNumber, onSubmitAnswer
     }
   }
 
+  // Quit early. The current question is skipped; answered ones get scored.
+  function handleEnd() {
+    const sure = window.confirm("End the interview now? This question won't be scored.");
+
+    if (!sure) {
+      return;
+    }
+
+    stopSpeaking();
+    cancelRecording();
+    onEndInterview();
+  }
+
   const failed = (micError !== "" && savedAudio !== null) || (error !== "" && finalAnswer !== "");
   const showSendAgain = failed && !thinking && !transcribing;
 
@@ -188,6 +201,10 @@ function InterviewScreen({ role, currentQuestion, questionNumber, onSubmitAnswer
       {error && <p style={{ color: "red" }}>{error}</p>}
 
       {showSendAgain && <button onClick={handleSendAgain}>Send again</button>}
+      
+      <button onClick={handleEnd} disabled={transcribing || thinking} style={{ marginTop: 24 }}>
+        End interview
+      </button>
     </div>
   );
 }
