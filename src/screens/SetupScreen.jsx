@@ -1,10 +1,11 @@
 import { useState } from "react";
 import ResumeDropZone from "../components/ResumeDropZone";
 
-function SetupScreen({ onStart, loading, error }) {
-    const [role, setRole] = useState("");
-    const [jobDescription, setJobDescription] = useState("");
-    const [resumeCv, setResumeCv] = useState("");
+function SetupScreen({ onStart, loading, error, initialRole, initialJobDescription, initialResumeCv }) {
+    // Start filled in with the last job's info (handy after "Change job / résumé").
+    const [role, setRole] = useState(initialRole);
+    const [jobDescription, setJobDescription] = useState(initialJobDescription);
+    const [resumeCv, setResumeCv] = useState(initialResumeCv);
     const [fileName, setFileName] = useState("");
 
     const allFilled = 
