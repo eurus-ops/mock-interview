@@ -2,6 +2,9 @@ import { useState } from "react";
 import SetupScreen from "./screens/SetupScreen";
 import InterviewScreen from "./screens/InterviewScreen";
 import { getFirstQuestion, getNextStep, pickTargetMainQuestions } from "./lib/interviewer";
+import { scoreInterview } from "./lib/scorer";
+import { ResultScreen } from "./screens/ResultsScreen";
+
 
 function App() {
   const [stage, setStage] = useState("setup");
