@@ -37,7 +37,7 @@ function ResultsScreen({ role, history, results, scoring, scoreError, onRetrySco
         setSelected(index);
         setView("answers");
     }
- 
+
     function goPrevious() {
         setSelected((previous) => Math.max(0, previous - 1));
     }
