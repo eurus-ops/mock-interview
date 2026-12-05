@@ -29,7 +29,7 @@ function formatTime(totalSeconds) {
     return `${minutes}:${paddedSeconds}`;
 }
 
-function ResultsScreen({ role, history, results, scoring, scoreError, onRetryScore, onNewInterview onChangeJob, loading, error }) {
+function ResultsScreen({ role, history, results, scoring, scoreError, onRetryScore, onNewInterview, onChangeJob, loading, error }) {
     const [view, setView] = useState("overall");
     const [selected, setSelected] = useState(0);
 

@@ -13,7 +13,8 @@ const FIRST_QUESTION_SCHEMA = {
     required: ["question", "kind"],
 };
 
-function buildContext(role, jobDescription, resumeCv) {
+// Exported so scorer.js can reuse the same context block.
+export function buildContext(role, jobDescription, resumeCv) {
     return `ROLE: ${role}
 
     JOB DESCRIPTION:
@@ -42,6 +43,23 @@ function formatHistory(history) {
     return blocks.join("\n\n");
 }
 
+// Questions from earlier practice interviews, so Gemini doesn't repeat them.
+function formatPastQuestions(pastQuestions) {
+    if (pastQuestions.length === 0) {
+        return "";
+    }
+
+    const lines = [];
+
+    for (let i = 0; i < pastQuestions.length; i++) {
+        lines.push("- " + pastQuestions[i]);
+    }
+
+    return `QUESTIONS ALREADY ASKED IN EARLIER PRACTICE INTERVIEWS
+    (do NOT repeat or reword any of these; choose different topics):
+    ${lines.join("\n")}`;
+}
+
 function getAllowedActions(mainCount, targetMain, followUpCount) {
     const allowed = [];
     if (followUpCount < MAX_FOLLOW_UPS) {
@@ -60,10 +78,12 @@ export function pickTargetMainQuestions() {
     return Math.floor(Math.random() * range) + MIN_MAIN_QUESTIONS;
 }
 
-export async function getFirstQuestion(role, jobDescription, resumeCv) {
+export async function getFirstQuestion(role, jobDescription, resumeCv, pastQuestions = []) {
     const prompt = `You are a professional job interviewer running a mock interview.
 
     ${buildContext(role, jobDescription, resumeCv)}
+
+    ${formatPastQuestions(pastQuestions)}
 
     Start the interview with your opening question, the way a real interviewer would.
     A short greeting is fine. Ask exactly ONE question.
@@ -79,7 +99,8 @@ export async function getNextStep({
     history,
     mainCount,
     targetMain,
-    followUpCount, 
+    followUpCount,
+    pastQuestions = [],
 }) {
     const allowed = getAllowedActions(mainCount, targetMain, followUpCount);
 
@@ -100,6 +121,8 @@ export async function getNextStep({
     const prompt = `You are a professional job interviewer in the middle of a mock interview.
 
     ${buildContext(role, jobDescription, resumeCv)}
+
+    ${formatPastQuestions(pastQuestions)}
 
     INTERVIEW SO FAR:
     ${formatHistory(history)}

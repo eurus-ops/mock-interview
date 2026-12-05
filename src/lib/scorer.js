@@ -74,15 +74,11 @@ function getTimeRange(turn) {
 }
 
 function getFramework(turn) {
-    if (turn.isFollowUp) {
-        return TIME_RANGES.followUp;
-    }
-
     if (turn.kind === "technical") {
-        return TIME_RANGES.technical;
+        return "WHEW";
     }
-
-    return TIME_RANGES.behavioral;
+    
+    return "STAR";
 }
 
 // Returns { points, reason }. points = how much to take off (0, 1 or 2).

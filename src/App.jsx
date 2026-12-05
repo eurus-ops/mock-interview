@@ -3,7 +3,7 @@ import SetupScreen from "./screens/SetupScreen";
 import InterviewScreen from "./screens/InterviewScreen";
 import { getFirstQuestion, getNextStep, pickTargetMainQuestions } from "./lib/interviewer";
 import { scoreInterview } from "./lib/scorer";
-import { ResultScreen } from "./screens/ResultsScreen";
+import ResultsScreen from "./screens/ResultsScreen";
 
 
 function App() {
@@ -22,7 +22,13 @@ function App() {
   const [thinking, setThinking] = useState(false);
   const [interviewError, setInterviewError] = useState("");
 
-  async function handleStart(newRole, newJobDescription, newResumeCv) {
+  const [pastQuestions, setPastQuestions] = useState([]);
+  const [results, setResults] = useState(null);
+  const [scoring, setScoring] = useState(false);
+  const [scoreError, setScoreError] = useState("");
+
+  // Shared by "Start interview" (setup screen) and "New interview" (results screen).
+  async function startInterview(newRole, newJobDescription, newResumeCv, avoidQuestions) {
     setRole(newRole);
     setJobDescription(newJobDescription);
     setResumeCv(newResumeCv);
@@ -30,18 +36,72 @@ function App() {
     setLoading(true);
 
     try {
-      const first = await getFirstQuestion(newRole, newJobDescription, newResumeCv);
+      const first = await getFirstQuestion(newRole, newJobDescription, newResumeCv, avoidQuestions);
       setCurrentQuestion({ question: first.question, kind: first.kind, isFollowUp: false });
       setHistory([]);
+      setResults(null);
+      setScoreError("");
+      setInterviewError("");
       setTargetMain(pickTargetMainQuestions());
       setMainCount(1);
       setFollowUpCount(0);
       setStage("interview");
     } catch (err) {
-      setError("Couldn't start the interview: " + err.message);
+      setError("Couldn't start the interview. " + err.message);
     }
 
     setLoading(false);
+  }
+
+  function handleStart(newRole, newJobDescription, newResumeCv) {
+    setPastQuestions([]);
+    startInterview(newRole, newJobDescription, newResumeCv, []);
+  }
+
+  // Same job, brand-new questions: remember everything asked so far and tell Gemini to avoid it.
+  function handleNewInterview() {
+    const askedThisTime = history.map((turn) => turn.question);
+    const allAsked = [...pastQuestions, ...askedThisTime];
+    setPastQuestions(allAsked);
+    startInterview(role, jobDescription, resumeCv, allAsked);
+  }
+
+  function handleChangeJob() {
+    setPastQuestions([]);
+    setError("");
+    setStage("setup");
+  }
+
+  // Called when the interview ends (normally or with the End button).
+  // finalHistory is passed in instead of reading "history" so it's never a stale value.
+  async function finishInterview(finalHistory) {
+    setHistory(finalHistory);
+    setStage("finished");
+    setResults(null);
+    setScoreError("");
+
+    if (finalHistory.length === 0) {
+      return;
+    }
+
+    setScoring(true);
+
+    try {
+      const scored = await scoreInterview({ role, jobDescription, resumeCv, history: finalHistory });
+      setResults(scored);
+    } catch (err) {
+      setScoreError("Couldn't score the interview. " + err.message);
+    }
+
+    setScoring(false);
+  }
+
+  function handleEndInterview() {
+    finishInterview(history);
+  }
+
+  function handleRetryScore() {
+    finishInterview(history);
   }
 
   async function handleAnswer(answer, timing) {
@@ -59,12 +119,13 @@ function App() {
         mainCount,
         targetMain,
         followUpCount,
+        pastQuestions,
       });
 
       setHistory(newHistory);
 
       if (next.action === "end") {
-        setStage("finished");
+        finishInterview(newHistory);
       } else if (next.action === "follow_up") {
         setFollowUpCount(followUpCount + 1);
         setCurrentQuestion({ question: next.question, kind: next.kind, isFollowUp: true });
@@ -74,22 +135,39 @@ function App() {
         setCurrentQuestion({ question: next.question, kind: next.kind, isFollowUp: false });
       }
     } catch (err) {
-      setInterviewError("Couldn't get the next question: " + err.message);
+      setInterviewError("Couldn't get the next question. " + err.message);
     }
 
     setThinking(false);
   }
 
   if (stage === "setup") {
-    return <SetupScreen onStart={handleStart} loading={loading} error={error} />;
+    return (
+      <SetupScreen
+        onStart={handleStart}
+        loading={loading}
+        error={error}
+        initialRole={role}
+        initialJobDescription={jobDescription}
+        initialResumeCv={resumeCv}
+      />
+    );
   }
 
   if (stage === "finished") {
     return (
-      <div style={{ maxWidth: 700, margin: "0 auto", padding: 40, textAlign: "left" }}>
-        <h2>Interview finished</h2>
-        <p>You answered {history.length} questions. Scoring comes in a later step.</p>
-      </div>
+      <ResultsScreen
+        role={role}
+        history={history}
+        results={results}
+        scoring={scoring}
+        scoreError={scoreError}
+        onRetryScore={handleRetryScore}
+        onNewInterview={handleNewInterview}
+        onChangeJob={handleChangeJob}
+        loading={loading}
+        error={error}
+      />
     );
   }
 
@@ -100,6 +178,7 @@ function App() {
       currentQuestion={currentQuestion}
       questionNumber={mainCount}
       onSubmitAnswer={handleAnswer}
+      onEndInterview={handleEndInterview}
       thinking={thinking}
       error={interviewError}
     />
