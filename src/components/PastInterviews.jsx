@@ -49,3 +49,5 @@ function PastInterviews({ jobs, selectedJobKey, onOpenJob, onNewInterview, disab
         </aside>
     );
 }
+
+export default PastInterviews;
