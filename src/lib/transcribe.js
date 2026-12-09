@@ -1,3 +1,6 @@
+import { getVoiceStats } from "./voiceStats";
+
+
 const TRANSCRIBE_URL = "/groq/openai/v1/audio/transcriptions";
 const STT_MODEL = "whisper-large-v3-turbo";
 const STYLE_PROMPT = "Umm, so, I think... I think the main thing was, uh, "
@@ -28,7 +31,7 @@ export async function transcribeAudio(audioBlob) {
     formData.append("file", audioBlob, "answer.webm");
     formData.append("model", STT_MODEL);
     formData.append("language", "en");
-    formData.append("response_format", "json");
+    formData.append("response_format", "verbose_json");
     formData.append("prompt", STYLE_PROMPT);
 
     const response = await fetch(TRANSCRIBE_URL, { method: "POST", body: formData });
@@ -38,6 +41,11 @@ export async function transcribeAudio(audioBlob) {
     }
 
     const data = await response.json();
+    const text = data.text.trim();
 
-    return data.text.trim();
+    // verbose_json also returns "segments" (chunks of speech with start/end times),
+    // which the delivery numbers are worked out from.
+    const segments = data.segments || [];
+
+    return { text, voice: getVoiceStats(segments, text) };
 }

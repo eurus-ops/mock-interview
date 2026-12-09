@@ -29,7 +29,30 @@ function formatTime(totalSeconds) {
     return `${minutes}:${paddedSeconds}`;
 }
 
-function ResultsScreen({ role, history, results, scoring, scoreError, onRetryScore, onNewInterview, onChangeJob, loading, error }) {
+// One readable line from an answer's voice numbers. Older saved interviews
+// have no voice numbers, so this returns "" for them.
+function describeVoice(voice) {
+    if (!voice) {
+        return "";
+    }
+
+    const parts = [];
+
+    if (voice.thinkingSeconds !== null) {
+        parts.push(`started after ${voice.thinkingSeconds}s`);
+    }
+
+    parts.push(`${voice.longPauses} long pause${voice.longPauses === 1 ? "" : "s"} (longest ${voice.longestPause}s)`);
+    parts.push(`${voice.fillerCount} filler word${voice.fillerCount === 1 ? "" : "s"}`);
+    
+    if (voice.wordsPerMinute !== null) {
+        parts.push(`${voice.wordsPerMinute} words/min`);
+    }
+
+    return parts.join(" · ");
+}
+
+function ResultsScreen({ role, history, results, scoring, scoreError, onRetryScore, onNewInterview, onChangeJob, onBackToJob, loading, error }) {
     const [view, setView] = useState("overall");
     const [selected, setSelected] = useState(0);
 
@@ -49,12 +72,17 @@ function ResultsScreen({ role, history, results, scoring, scoreError, onRetrySco
     // Same buttons appear in every version of this screen, so they're made once here.
     const actionButtons = (
         <div style={{ display: "flex", gap: 8, marginTop: 16 }}>
-        <button onClick={onNewInterview} disabled={loading || scoring}>
-            {loading ? "Preparing interview..." : "New interview (same job, new questions)"}
-        </button>
-        <button onClick={onChangeJob} disabled={loading}>
-            Change job / résumé
-        </button>
+            {onBackToJob && (
+                <button onClick={onBackToJob} disabled={loading || scoring}>
+                ← All interviews for this job
+                </button>
+            )}
+            <button onClick={onNewInterview} disabled={loading || scoring}>
+                {loading ? "Preparing interview..." : "Continue practicing (new questions)"}
+            </button>
+            <button onClick={onChangeJob} disabled={loading}>
+                Change job / résumé
+            </button>
         </div>
     );
 
@@ -63,12 +91,12 @@ function ResultsScreen({ role, history, results, scoring, scoreError, onRetrySco
     // Ended before answering anything.
     if (history.length === 0) {
         return (
-        <div style={pageStyle}>
-            <h2>Interview ended</h2>
-            <p>You ended before answering any questions, so there's nothing to score.</p>
-            {actionButtons}
-            {startError}
-        </div>
+            <div style={pageStyle}>
+                <h2>Interview ended</h2>
+                <p>You ended before answering any questions, so there's nothing to score.</p>
+                {actionButtons}
+                {startError}
+            </div>
         );
     }
 
@@ -108,14 +136,39 @@ function ResultsScreen({ role, history, results, scoring, scoreError, onRetrySco
 
     const averageTalking = Math.round(totalTalking / history.length);
 
+    // Delivery numbers across all answers that have them.
+    let totalFillers = 0;
+    let totalLongPauses = 0;
+    let paceSum = 0;
+    let paceCount = 0;
+
+    for (let i = 0; i < history.length; i++) {
+        const voice = history[i].voice;
+
+        if (!voice) {
+            continue;
+        }
+
+        totalFillers = totalFillers + voice.fillerCount;
+        totalLongPauses = totalLongPauses + voice.longPauses;
+
+        if (voice.wordsPerMinute !== null) {
+            paceSum = paceSum + voice.wordsPerMinute;
+            paceCount = paceCount + 1;
+        }
+    }
+
+    const averagePace = paceCount > 0 ? Math.round(paceSum / paceCount) : null;
+    const hasVoice = history.some((turn) => turn.voice);
+
     const tabs = (
         <div style={{ display: "flex", gap: 8 }}>
-        <button onClick={() => setView("overall")} disabled={view === "overall"}>
-            Whole interview
-        </button>
-        <button onClick={() => setView("answers")} disabled={view === "answers"}>
-            Each answer
-        </button>
+            <button onClick={() => setView("overall")} disabled={view === "overall"}>
+                Whole interview
+            </button>
+            <button onClick={() => setView("answers")} disabled={view === "answers"}>
+                Each answer
+            </button>
         </div>
     );
 
@@ -153,6 +206,17 @@ function ResultsScreen({ role, history, results, scoring, scoreError, onRetrySco
 
                 <h3>English</h3>
                 <p>{results.overall.languageSummary}</p>
+
+                {hasVoice && (
+                    <>
+                        <h3>Delivery</h3>
+                        <p>
+                            {totalFillers} filler words · {totalLongPauses} long pauses
+                            {averagePace !== null && ` · average pace ${averagePace} words/min`}
+                        </p>
+                        {results.overall.deliverySummary && <p>{results.overall.deliverySummary}</p>}
+                    </>
+                )}
 
                 <h3>Answers</h3>
                 {history.map((turn, index) => (
@@ -203,6 +267,7 @@ function ResultsScreen({ role, history, results, scoring, scoreError, onRetrySco
                 <p>
                 Talking time {formatTime(turn.timing.talkingSeconds)} (total {formatTime(turn.timing.secondsTaken)}, {turn.timing.repeatCount} repeat{turn.timing.repeatCount === 1 ? "" : "s"}). {review.timeNote}
                 </p>
+                {turn.voice && <p>Delivery: {describeVoice(turn.voice)}</p>}
             </div>
 
             <h3>{review.framework} check</h3>
@@ -222,6 +287,13 @@ function ResultsScreen({ role, history, results, scoring, scoreError, onRetrySco
 
             <h3>English</h3>
             <p>{review.languageNotes}</p>
+
+            {review.deliveryNotes && (
+                <>
+                    <h3>Delivery</h3>
+                    <p>{review.deliveryNotes}</p>
+                </>
+            )}
 
             <h3>A stronger answer</h3>
             <p style={transcriptStyle}>{review.betterAnswer}</p>

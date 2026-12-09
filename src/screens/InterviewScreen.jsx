@@ -29,6 +29,7 @@ function InterviewScreen({ role, currentQuestion, questionNumber, onSubmitAnswer
   const [savedAudio, setSavedAudio] = useState(null);
   const [finalAnswer, setFinalAnswer] = useState("");
   const [finalTiming, setFinalTiming] = useState(null);
+  const [finalVoice, setFinalVoice] = useState(null);
   const questionText = currentQuestion.question;
   const label = currentQuestion.isFollowUp 
     ? `Question ${questionNumber} · Follow-up` 
@@ -60,15 +61,26 @@ function InterviewScreen({ role, currentQuestion, questionNumber, onSubmitAnswer
     setTranscribing(true);
 
     try {
-      let heardText = await transcribeAudio(audioBlob);
+      const transcript = await transcribeAudio(audioBlob);
+      let heardText = transcript.text;
 
       if (heardText === "") {
         heardText = "(no answer given)";
       }
 
+      // Use the mic's thinking time and pauses instead of Whisper's guesses.
+      // Fillers and pace still come from Whisper's transcript.
+      const voice = {
+        ...transcript.voice,
+        thinkingSeconds: timing.thinkingSeconds,
+        longPauses: timing.longPauses,
+        longestPause: timing.longestPause,
+      };
+
       setFinalAnswer(heardText);
       setFinalTiming(timing);
-      onSubmitAnswer(heardText, timing);
+      setFinalVoice(voice);
+      onSubmitAnswer(heardText, timing, voice);
     } catch (problem) {
       setSavedAudio(audioBlob);
       setFinalTiming(timing);
@@ -149,12 +161,14 @@ function InterviewScreen({ role, currentQuestion, questionNumber, onSubmitAnswer
     }
     setAnswered(true);
     setRecording(false);
-    stopRecording((audioBlob) => sendAnswer(audioBlob, timing));
+    // recorder.js measures thinking time and pauses from the mic volume;
+    // they ride along in timing (so "Send again" keeps them too).
+    stopRecording((audioBlob, micStats) => sendAnswer(audioBlob, { ...timing, ...micStats }));
   }
 
   function handleSendAgain() {
     if (finalAnswer !== "") {
-      onSubmitAnswer(finalAnswer, finalTiming);
+      onSubmitAnswer(finalAnswer, finalTiming, finalVoice);
     } else if (savedAudio !== null) {
       sendAnswer(savedAudio, finalTiming);
     }

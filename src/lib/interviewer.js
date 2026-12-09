@@ -4,6 +4,8 @@ import { askGeminiJson } from "./gemini";
 const MIN_MAIN_QUESTIONS = 4;
 const MAX_MAIN_QUESTION = 8;
 const MAX_FOLLOW_UPS = 2;
+// Only the most recent questions are blocked; older ones can come back.
+const MAX_AVOID_QUESTIONS = 40;
 const FIRST_QUESTION_SCHEMA = {
     type: "object",
     properties: {
@@ -44,19 +46,23 @@ function formatHistory(history) {
 }
 
 // Questions from earlier practice interviews, so Gemini doesn't repeat them.
+// Questions from earlier practice interviews, so Gemini doesn't repeat them.
+// pastQuestions should be newest first; only the newest MAX_AVOID_QUESTIONS are sent.
 function formatPastQuestions(pastQuestions) {
     if (pastQuestions.length === 0) {
         return "";
     }
 
+    const recent = pastQuestions.slice(0, MAX_AVOID_QUESTIONS);
     const lines = [];
 
-    for (let i = 0; i < pastQuestions.length; i++) {
-        lines.push("- " + pastQuestions[i]);
+    for (let i = 0; i < recent.length; i++) {
+        lines.push("- " + recent[i]);
     }
 
     return `QUESTIONS ALREADY ASKED IN EARLIER PRACTICE INTERVIEWS
-    (do NOT repeat or reword any of these; choose different topics):
+    (avoid repeating these; choose different topics when you can.
+    If you've run out of good new topics for this job, you may reuse one, reworded):
     ${lines.join("\n")}`;
 }
 

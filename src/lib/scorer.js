@@ -14,6 +14,7 @@ const EMPTY_REVIEW = {
     frameworkParts: [],
     strengths: "",
     improvements: "Gemini didn't return feedback for this answer.",
+    deliveryNotes: "",
     languageNotes: "",
     betterAnswer: "",
 };
@@ -42,9 +43,10 @@ const SCORING_SCHEMA = {
                     strengths: { type: "string" },
                     improvements: { type: "string" },
                     languageNotes: { type: "string" },
+                    deliveryNotes: { type: "string" },
                     betterAnswer: { type: "string" },
                 },
-                required: ["contentScore", "frameworkParts", "strengths", "improvements", "languageNotes", "betterAnswer"],
+                required: ["contentScore", "frameworkParts", "strengths", "improvements", "languageNotes", "deliveryNotes", "betterAnswer"],
             },
         },
         overall: {
@@ -54,8 +56,9 @@ const SCORING_SCHEMA = {
                 topStrengths: { type: "array", items: { type: "string" } },
                 topImprovements: { type: "array", items: { type: "string" } },
                 languageSummary: { type: "string" },
+                deliverySummary: { type: "string" },
             },
-            required: ["summary", "topStrengths", "topImprovements", "languageSummary"],
+            required: ["summary", "topStrengths", "topImprovements", "languageSummary", "deliverySummary"],
         },
     },
     required: ["answers", "overall"],
@@ -102,6 +105,19 @@ function getTimePenalty(turn) {
     return { points: 0, reason: `Good length (${seconds}s). ${target}` };
 }
 
+// One line describing how the answer was delivered (from the voice numbers).
+function formatDelivery(voice) {
+    if (!voice) {
+        return "Delivery: not measured.";
+    }
+
+    const thinking = voice.thinkingSeconds === null ? "unknown" : voice.thinkingSeconds + "s";
+    const pace = voice.wordsPerMinute === null ? "unknown" : voice.wordsPerMinute + " words per minute";
+
+    return `Delivery: started talking after ${thinking}; ${voice.longPauses} pauses of 3s or more `
+        + `(longest ${voice.longestPause}s); ${voice.fillerCount} filler words; pace ${pace}.`;
+}
+
 function formatAnswersForScoring(history) {
     const blocks = [];
 
@@ -111,12 +127,14 @@ function formatAnswersForScoring(history) {
         const type = turn.isFollowUp ? "follow-up" : "main";
 
         const block = `ANSWER ${number} (${type}, ${turn.kind}, framework: ${getFramework(turn)})
-        Question: ${turn.question} Candidate's spoken answer (transcript): ${turn.answer}`;
+            Question: ${turn.question}
+            Candidate's spoken answer (transcript): ${turn.answer}
+            ${formatDelivery(turn.voice)}`;
 
         blocks.push(block);
     }
 
-    return blocks.join("\n\n")
+    return blocks.join("\n\n");
 }
 
 export async function scoreInterview({ role, jobDescription, resumeCv, history }) {
@@ -148,6 +166,11 @@ export async function scoreInterview({ role, jobDescription, resumeCv, history }
     - languageNotes: point out grammar mistakes, awkward wording and heavy filler words.
       Quote what they said and give the corrected version, like: "I am work on" -> "I worked on".
       If the English was fine, say so in one sentence.
+    - deliveryNotes: 1-2 sentences on HOW they spoke, using the Delivery numbers:
+      thinking time before starting (a few seconds is fine; 8s+ is long), long pauses,
+      filler words, and pace (about 120-160 words per minute is comfortable; much
+      slower sounds hesitant, much faster is hard to follow). Do not let delivery
+      change contentScore.
     - betterAnswer: a stronger version of their answer using ONLY facts from their answer
       and resume (do not invent experience). Plain, natural, conversational English that a
       non-native speaker can say comfortably. 4-8 sentences.
@@ -157,6 +180,7 @@ export async function scoreInterview({ role, jobDescription, resumeCv, history }
     - topStrengths: 2-3 short items.
     - topImprovements: 2-3 short items, most important first.
     - languageSummary: 1-3 sentences on recurring grammar and filler-word patterns.
+    - deliverySummary: 1-2 sentences on overall delivery (thinking time, pauses, fillers, pace).
     
     Be direct, like a real coach. Do not inflate scores.`;
 
